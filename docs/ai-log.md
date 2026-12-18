@@ -48,3 +48,23 @@ Add an entry for each working session.
 - **Decisions I made:** None for "no break-even exists" instead of an error; break-even
   skipped when a net is zero or negative; maund size is always a parameter; simple
   (non-compounding) waiting cost.
+
+### 2026-12-17 · `feature/app`
+
+- **What the AI did:** wrote tests first, then compare_offers with a frozen Offer
+  dataclass, explain.py (the verdict and break-even sentences), the Streamlit app, and
+  README updates, with a commit after each reviewed step.
+- **What I reviewed or verified myself:**
+  - Read each plan before approval; the plan used "day 0" for Offer A's delay in the break-even
+    sentence, which would be wrong when A has a delay, so I asked for A's actual delay.
+  - Asked for the tie rule to use a 1 PKR tolerance instead of exact equality, plus a
+    test for the same deal quoted per kg and per maund.
+  - Asked for the sentence-building to live in explain.py with tests, so app.py contains
+    no logic.
+  - Ran the app and checked the on-screen numbers against my hand calculation (net
+    38,000 and 38,270, PV of B 37,520, about 10.7 days, 0.71%).
+  - Entered a deduction of 100 and a negative transport and confirmed the page shows an
+    error and no results.
+  - Checked the screenshots for personal information.
+- **Decisions I made:** two offers only; price explorer left out and described as
+  planned; error messages left using parameter names for now.
