@@ -9,7 +9,14 @@ import re
 
 import pytest
 
-from rice_compare.calculator import net_amount, present_value, per_kg, per_maund
+from rice_compare.calculator import (
+    break_even_delay_days,
+    break_even_waiting_cost_pct,
+    net_amount,
+    per_kg,
+    per_maund,
+    present_value,
+)
 
 # ---------------------------------------------------------------------------
 # Test 1: the two-offer example used throughout these tests
@@ -354,3 +361,217 @@ def test_negative_net_amount_is_accepted():
     assert pv == pytest.approx(-980.39, abs=0.005)
     assert per_kg(-1_000, **kwargs) == pytest.approx(-2.5)
     assert per_maund(-1_000, **kwargs) == pytest.approx(-100)
+
+
+# ---------------------------------------------------------------------------
+# Step 5: break-even delay and break-even waiting cost
+#
+# Offer B is the offer being tested against offer A. A tie means PV_A == PV_B,
+# where PV = net / (1 + r * t / 30).
+#
+# Break-even delay of B (given r and A's own delay t_A):
+#   PV_A = Net_A / (1 + r * t_A / 30)
+#   t_B* = (30 / r) * (Net_B / PV_A - 1)
+# Break-even waiting cost (given both delays), as a fraction per month:
+#   r* = 30 * (Net_B - Net_A) / (Net_A * t_B - Net_B * t_A)
+#   (from Net_A * (1 + r*t_B/30) = Net_B * (1 + r*t_A/30), solved for r)
+# Both functions work with the waiting cost as a PERCENTAGE per month, like the
+# rest of the module: r = 2 means 2%, and r* is returned as a percentage.
+#
+# "No break-even exists" is returned as None. Bad inputs still raise ValueError.
+#
+# Hand calculation, Test 1 (Net_A 38,000 at 0 days, Net_B 38,270, r = 2% = 0.02):
+#   PV_A = 38,000 / (1 + 0.02 * 0 / 30) = 38,000
+#   t_B* = (30 / 0.02) * (38,270 / 38,000 - 1) = 1,500 * 0.0071053 = 10.658 days
+#   With B's delay of 30 days:
+#   r*   = 30 * (38,270 - 38,000) / (38,000 * 30 - 38,270 * 0)
+#        = 8,100 / 1,140,000 = 0.0071053 per month = 0.7105% per month
+# ---------------------------------------------------------------------------
+
+NET_A, NET_B = 38_000, 38_270
+
+
+def test_break_even_delay_test_1():
+    t = break_even_delay_days(
+        NET_A, NET_B, delay_a_days=0, waiting_cost_pct_per_month=2
+    )
+    assert t == pytest.approx(10.66, abs=0.005)
+
+
+def test_break_even_waiting_cost_test_1():
+    r = break_even_waiting_cost_pct(NET_A, NET_B, delay_a_days=0, delay_b_days=30)
+    assert r == pytest.approx(0.7105, abs=0.0001)
+
+
+def test_break_even_delay_makes_the_two_present_values_tie():
+    t = break_even_delay_days(
+        NET_A, NET_B, delay_a_days=0, waiting_cost_pct_per_month=2
+    )
+    pv_a = present_value(NET_A, delay_days=0, waiting_cost_pct_per_month=2)
+    pv_b = present_value(NET_B, delay_days=t, waiting_cost_pct_per_month=2)
+    assert pv_b == pytest.approx(pv_a, abs=0.005)  # within half a paisa
+
+
+def test_break_even_waiting_cost_makes_the_two_present_values_tie():
+    r = break_even_waiting_cost_pct(NET_A, NET_B, delay_a_days=0, delay_b_days=30)
+    pv_a = present_value(NET_A, delay_days=0, waiting_cost_pct_per_month=r)
+    pv_b = present_value(NET_B, delay_days=30, waiting_cost_pct_per_month=r)
+    assert pv_b == pytest.approx(pv_a, abs=0.005)
+
+
+def test_tie_round_trip_when_a_is_also_paid_late():
+    # A paid after 10 days, B after 40 days: both break-evens must still tie.
+    r = break_even_waiting_cost_pct(NET_A, NET_B, delay_a_days=10, delay_b_days=40)
+    pv_a = present_value(NET_A, delay_days=10, waiting_cost_pct_per_month=r)
+    pv_b = present_value(NET_B, delay_days=40, waiting_cost_pct_per_month=r)
+    assert pv_b == pytest.approx(pv_a, abs=0.005)
+
+    t = break_even_delay_days(
+        NET_A, NET_B, delay_a_days=10, waiting_cost_pct_per_month=2
+    )
+    pv_a = present_value(NET_A, delay_days=10, waiting_cost_pct_per_month=2)
+    pv_b = present_value(NET_B, delay_days=t, waiting_cost_pct_per_month=2)
+    assert pv_b == pytest.approx(pv_a, abs=0.005)
+
+
+def test_break_even_delay_when_b_has_lower_net_but_a_is_paid_late():
+    # A: 38,000 paid after 30 days, B: 37,500. r = 2%.
+    #   PV_A = 38,000 / 1.02 = 37,254.90
+    #   t_B* = 1,500 * (37,500 / 37,254.90 - 1) = 1,500 * 0.0065789 = 9.868 days
+    # B has less money but wins if it is paid within about 9.87 days.
+    t = break_even_delay_days(
+        38_000, 37_500, delay_a_days=30, waiting_cost_pct_per_month=2
+    )
+    assert t == pytest.approx(9.87, abs=0.01)
+
+
+# --- B is currently the better offer ---------------------------------------
+# Same offers as Test 1 but B is paid after only 5 days:
+#   PV_B = 38,270 / (1 + 0.02 * 5 / 30) = 38,270 / 1.003333 = 38,143.0 > 38,000.
+# The break-even delay does not depend on B's current delay: still 10.66 days, which
+# is later than B's 5 days (B wins until its payment is later than that).
+# r* = 30 * 270 / (38,000 * 5 - 0) = 8,100 / 190,000 = 0.042632 = 4.2632% per month,
+# above the 2% in use (B stays ahead until waiting costs more than that).
+
+
+def test_break_even_values_when_b_is_currently_better():
+    pv_a = present_value(NET_A, delay_days=0, waiting_cost_pct_per_month=2)
+    pv_b = present_value(NET_B, delay_days=5, waiting_cost_pct_per_month=2)
+    assert pv_b > pv_a  # B really is the better offer here
+
+    t = break_even_delay_days(
+        NET_A, NET_B, delay_a_days=0, waiting_cost_pct_per_month=2
+    )
+    assert t == pytest.approx(10.66, abs=0.005)
+    assert t > 5
+
+    r = break_even_waiting_cost_pct(NET_A, NET_B, delay_a_days=0, delay_b_days=5)
+    assert r == pytest.approx(4.2632, abs=0.0001)
+    assert r > 2
+
+
+# --- No break-even exists: None, never a crash ------------------------------
+
+
+def test_break_even_delay_is_none_when_waiting_cost_is_zero():
+    # With r = 0 the PVs equal the nets, so no delay changes anything.
+    assert break_even_delay_days(
+        NET_A, NET_B, delay_a_days=0, waiting_cost_pct_per_month=0
+    ) is None
+
+
+def test_break_even_delay_is_none_when_it_would_be_negative():
+    # B's net (37,000) is below A's PV (38,000 / 1.02 = 37,254.90) even if B were
+    # paid today, so t_B* = 1,500 * (37,000 / 37,254.90 - 1) is negative.
+    assert break_even_delay_days(
+        38_000, 37_000, delay_a_days=30, waiting_cost_pct_per_month=2
+    ) is None
+    # Same idea with A paid today: B's lower net can never catch up.
+    assert break_even_delay_days(
+        38_000, 37_000, delay_a_days=0, waiting_cost_pct_per_month=2
+    ) is None
+
+
+@pytest.mark.parametrize("delay", [0, 30])
+def test_break_even_waiting_cost_is_none_when_delays_are_equal(delay):
+    # Both PVs are divided by the same factor, so the offer with the higher net
+    # always wins and no waiting cost can flip the result.
+    assert break_even_waiting_cost_pct(
+        NET_A, NET_B, delay_a_days=delay, delay_b_days=delay
+    ) is None
+
+
+def test_break_even_waiting_cost_is_none_for_identical_offers():
+    # Same net, same delay: they tie at every waiting cost, so there is no single
+    # break-even value to report (0 / 0).
+    assert break_even_waiting_cost_pct(
+        NET_A, NET_A, delay_a_days=10, delay_b_days=10
+    ) is None
+
+
+def test_break_even_waiting_cost_is_none_when_denominator_is_zero():
+    # Net_A * t_B - Net_B * t_A = 1,000 * 20 - 2,000 * 10 = 0, numerator is not 0.
+    # PV_A = 1,000 / (1 + 10k), PV_B = 2,000 / (1 + 20k) (k = r / 30): they never
+    # tie, because 1,000 + 20,000k = 2,000 + 20,000k has no solution.
+    assert break_even_waiting_cost_pct(
+        1_000, 2_000, delay_a_days=10, delay_b_days=20
+    ) is None
+
+
+def test_break_even_waiting_cost_is_none_when_it_would_be_negative():
+    # B worse on both counts (lower net, later payment): B never catches up.
+    #   r* = 30 * (37,000 - 38,000) / (38,000 * 30 - 37,000 * 0) = -30,000 / 1,140,000
+    assert break_even_waiting_cost_pct(
+        38_000, 37_000, delay_a_days=0, delay_b_days=30
+    ) is None
+    # B better on both counts (higher net, earlier payment): B always wins.
+    #   r* = 30 * 270 / (38,000 * 0 - 38,270 * 30) = 8,100 / -1,148,100 (negative)
+    assert break_even_waiting_cost_pct(
+        38_000, 38_270, delay_a_days=30, delay_b_days=0
+    ) is None
+
+
+def test_break_even_waiting_cost_is_zero_when_nets_are_equal():
+    # Equal nets, B paid later: they tie only if waiting is free (r = 0), and B
+    # loses at any positive waiting cost. 0 is a valid break-even, not "none".
+    r = break_even_waiting_cost_pct(NET_A, NET_A, delay_a_days=0, delay_b_days=30)
+    assert r == pytest.approx(0)
+
+
+def test_break_even_waiting_cost_zero_has_no_negative_sign():
+    # Equal nets, B paid EARLIER than A: the numerator is 0 and the denominator
+    # (38,000 * 0 - 38,000 * 30) is negative, so 0 / negative would give -0.0.
+    # The result must be a plain 0.0 (positive sign), or the app could show "-0.0".
+    r = break_even_waiting_cost_pct(NET_A, NET_A, delay_a_days=30, delay_b_days=0)
+    assert r == 0
+    assert math.copysign(1, r) == 1
+
+
+def test_break_even_is_none_when_a_net_is_not_positive():
+    # A loss (net 0 or below) has no meaningful "worth the same" comparison.
+    # Also avoids dividing by PV_A = 0.
+    assert break_even_delay_days(
+        0, NET_B, delay_a_days=0, waiting_cost_pct_per_month=2
+    ) is None
+    assert break_even_delay_days(
+        NET_A, -100, delay_a_days=0, waiting_cost_pct_per_month=2
+    ) is None
+    assert break_even_waiting_cost_pct(
+        0, NET_B, delay_a_days=0, delay_b_days=30
+    ) is None
+    assert break_even_waiting_cost_pct(
+        NET_A, -100, delay_a_days=0, delay_b_days=30
+    ) is None
+
+
+def test_break_even_functions_reject_bad_inputs():
+    with pytest.raises(ValueError, match=whole_message("delay_a_days", ZERO_OR_MORE, -1)):
+        break_even_delay_days(NET_A, NET_B, delay_a_days=-1, waiting_cost_pct_per_month=2)
+    with pytest.raises(
+        ValueError, match=whole_message("waiting_cost_pct_per_month", ZERO_OR_MORE, -2)
+    ):
+        break_even_delay_days(NET_A, NET_B, delay_a_days=0, waiting_cost_pct_per_month=-2)
+    with pytest.raises(ValueError, match=whole_message("delay_a_days", ZERO_OR_MORE, -1)):
+        break_even_waiting_cost_pct(NET_A, NET_B, delay_a_days=-1, delay_b_days=30)
+    with pytest.raises(ValueError, match=whole_message("delay_b_days", ZERO_OR_MORE, -1)):
+        break_even_waiting_cost_pct(NET_A, NET_B, delay_a_days=0, delay_b_days=-1)

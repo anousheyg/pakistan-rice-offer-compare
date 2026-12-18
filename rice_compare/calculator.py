@@ -111,3 +111,78 @@ def per_maund(amount, *, quantity, quantity_unit, maund_kg):
     return per_kg(
         amount, quantity=quantity, quantity_unit=quantity_unit, maund_kg=maund_kg
     ) * maund_kg
+
+
+# ---------------------------------------------------------------------------
+# Break-even values. "Offer B ties offer A" means PV_A == PV_B, where
+# PV = net / (1 + r * t / 30) (see present_value).
+#
+# Both functions return None when no such value exists. That is a normal answer
+# ("no delay / no waiting cost would change the result"), not an error. Bad input
+# (a negative delay or waiting cost) still raises ValueError.
+# ---------------------------------------------------------------------------
+
+
+def break_even_delay_days(net_a, net_b, *, delay_a_days, waiting_cost_pct_per_month):
+    """The payment delay (days) at which offer B is worth exactly the same as offer A.
+
+    Formula, with r as a fraction per month and PV_A computed from A's own delay:
+        t_B* = (30 / r) * (Net_B / PV_A - 1)
+    It comes from solving Net_B / (1 + r * t_B / 30) = PV_A for t_B.
+
+    Returns None ("no such value exists", not an error) when:
+    - the waiting cost is 0 (the PVs equal the nets, so no delay changes anything);
+    - either net is 0 or below (a loss has no meaningful tie, and PV_A = 0 would
+      divide by zero);
+    - the result is negative (B is worth less than A even if B were paid today).
+    """
+    _check_not_negative("delay_a_days", delay_a_days)
+    _check_not_negative("waiting_cost_pct_per_month", waiting_cost_pct_per_month)
+    if not net_a > 0 or not net_b > 0 or waiting_cost_pct_per_month == 0:
+        return None
+
+    pv_a = present_value(
+        net_a,
+        delay_days=delay_a_days,
+        waiting_cost_pct_per_month=waiting_cost_pct_per_month,
+    )
+    r = waiting_cost_pct_per_month / 100  # percent per month -> fraction per month
+    delay_b = (30 / r) * (net_b / pv_a - 1)
+    return delay_b if delay_b >= 0 else None
+
+
+def break_even_waiting_cost_pct(net_a, net_b, *, delay_a_days, delay_b_days):
+    """The waiting cost (percent per month) at which offers A and B are worth the same.
+
+    Formula, with r as a fraction per month:
+        r* = 30 * (Net_B - Net_A) / (Net_A * t_B - Net_B * t_A)
+    It comes from solving Net_A / (1 + r * t_A / 30) = Net_B / (1 + r * t_B / 30)
+    for r. The result is converted to a percentage before it is returned.
+
+    Returns None ("no such value exists", not an error) when:
+    - either net is 0 or below;
+    - the denominator is 0 (equal delays at 0 days, or Net_A / Net_B equal to
+      t_A / t_B), so the two PVs never meet, or the offers are identical and tie
+      at every waiting cost (0 / 0);
+    - the result is negative (e.g. equal delays with different nets: the higher
+      net always wins, so no waiting cost can flip the result).
+    A result of exactly 0 is returned as 0: with equal nets the offers tie only if
+    waiting is free.
+    """
+    _check_not_negative("delay_a_days", delay_a_days)
+    _check_not_negative("delay_b_days", delay_b_days)
+    if not net_a > 0 or not net_b > 0:
+        return None
+
+    denominator = net_a * delay_b_days - net_b * delay_a_days
+    if denominator == 0:
+        return None
+
+    r = 30 * (net_b - net_a) / denominator
+    if r < 0:
+        return None
+    # "+ 0.0" is there to avoid a negative zero. With equal nets the numerator is 0,
+    # and if B is paid earlier than A the denominator is negative, so 0 / negative
+    # gives -0.0 in Python. It equals 0 but would print as "-0.0" in the app.
+    # Adding 0.0 turns -0.0 into 0.0 and leaves every other value unchanged.
+    return r * 100 + 0.0
