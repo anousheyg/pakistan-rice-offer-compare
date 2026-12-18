@@ -4,6 +4,9 @@ Every expected number below was worked out by hand (see the comments), not copie
 from the code's output.
 """
 
+import math
+import re
+
 import pytest
 
 from rice_compare.calculator import net_amount, present_value, per_kg, per_maund
@@ -227,3 +230,127 @@ def test_price_quoted_per_kg_or_per_maund_gives_same_net(quantity, quantity_unit
     net_quoted_per_maund = net_amount(price=4000, price_unit="maund", **common)
     assert net_quoted_per_kg == pytest.approx(38_000)
     assert net_quoted_per_maund == pytest.approx(38_000)
+
+
+# ---------------------------------------------------------------------------
+# Step 4: input validation
+#
+# Bad input must raise ValueError with a message that names the input and says
+# what is allowed, so the app can show it to the user as it is.
+#
+# Message wording the tests expect:
+#   "<name> must be greater than 0, got <value>"
+#   "<name> must be 0 or more, got <value>"
+#   "<name> must be 0 or more and less than 100, got <value>"
+# Zero is rejected for quantity, price and maund size (a lot of nothing, a free
+# lot and a weightless maund make no sense; zero quantity also divides by zero
+# in per_kg).
+# ---------------------------------------------------------------------------
+
+GREATER_THAN_0 = "must be greater than 0"
+ZERO_OR_MORE = "must be 0 or more"
+BELOW_100 = "must be 0 or more and less than 100"
+
+
+def whole_message(name, rule, value):
+    # re.escape: the message contains characters (like "-") that regex could misread.
+    # ^...$: the whole message must match, not just a part of it.
+    return "^" + re.escape(f"{name} {rule}, got {value}") + "$"
+
+
+# A valid offer; each test below changes exactly one input.
+VALID_OFFER = dict(
+    quantity=10, quantity_unit="maund", price=4000, price_unit="maund",
+    deduction_pct=2, transport=1000, fees=200, maund_kg=MAUND_KG,
+)
+
+
+def test_valid_offer_baseline_still_works():
+    # Guards the tests below: if this failed, they would pass for the wrong reason.
+    assert net_amount(**VALID_OFFER) == pytest.approx(38_000)
+
+
+@pytest.mark.parametrize(
+    "name, bad_value, rule",
+    [
+        ("quantity", -5, GREATER_THAN_0),
+        ("quantity", 0, GREATER_THAN_0),
+        ("price", -4000, GREATER_THAN_0),
+        ("price", 0, GREATER_THAN_0),
+        ("deduction_pct", -1, BELOW_100),
+        ("deduction_pct", 100, BELOW_100),
+        ("deduction_pct", 150, BELOW_100),
+        ("transport", -1, ZERO_OR_MORE),
+        ("fees", -1, ZERO_OR_MORE),
+        ("maund_kg", 0, GREATER_THAN_0),
+        ("maund_kg", -40, GREATER_THAN_0),
+    ],
+)
+def test_net_amount_rejects_bad_input(name, bad_value, rule):
+    offer = {**VALID_OFFER, name: bad_value}
+    with pytest.raises(ValueError, match=whole_message(name, rule, bad_value)):
+        net_amount(**offer)
+
+
+def test_net_amount_accepts_boundary_values():
+    # 99.99% deduction, zero transport and fees are all allowed.
+    offer = {**VALID_OFFER, "deduction_pct": 99.99, "transport": 0, "fees": 0}
+    assert net_amount(**offer) == pytest.approx(40_000 * 0.0001)
+
+
+@pytest.mark.parametrize(
+    "name, bad_value, rule",
+    [
+        ("delay_days", -1, ZERO_OR_MORE),
+        ("waiting_cost_pct_per_month", -2, ZERO_OR_MORE),
+    ],
+)
+def test_present_value_rejects_bad_input(name, bad_value, rule):
+    inputs = dict(delay_days=30, waiting_cost_pct_per_month=2)
+    inputs[name] = bad_value
+    with pytest.raises(ValueError, match=whole_message(name, rule, bad_value)):
+        present_value(38_270, **inputs)
+
+
+@pytest.mark.parametrize("function", [per_kg, per_maund])
+@pytest.mark.parametrize(
+    "name, bad_value", [("quantity", 0), ("quantity", -10), ("maund_kg", 0), ("maund_kg", -40)]
+)
+def test_per_unit_functions_reject_bad_input(function, name, bad_value):
+    inputs = dict(quantity=10, quantity_unit="maund", maund_kg=MAUND_KG)
+    inputs[name] = bad_value
+    with pytest.raises(ValueError, match=whole_message(name, GREATER_THAN_0, bad_value)):
+        function(38_000, **inputs)
+
+
+def test_net_amount_rejects_nan():
+    # NaN compares false with everything, so a check like "value <= 0" would let it
+    # through and the result would silently be NaN.
+    nan = math.nan
+    for name, rule in [
+        ("quantity", GREATER_THAN_0), ("price", GREATER_THAN_0),
+        ("maund_kg", GREATER_THAN_0), ("deduction_pct", BELOW_100),
+        ("transport", ZERO_OR_MORE), ("fees", ZERO_OR_MORE),
+    ]:
+        with pytest.raises(ValueError, match=whole_message(name, rule, nan)):
+            net_amount(**{**VALID_OFFER, name: nan})
+    with pytest.raises(ValueError, match=whole_message("delay_days", ZERO_OR_MORE, nan)):
+        present_value(38_000, delay_days=nan, waiting_cost_pct_per_month=2)
+    with pytest.raises(
+        ValueError, match=whole_message("waiting_cost_pct_per_month", ZERO_OR_MORE, nan)
+    ):
+        present_value(38_000, delay_days=30, waiting_cost_pct_per_month=nan)
+
+
+def test_negative_net_amount_is_accepted():
+    # Fees can exceed the sale value, so a net below zero is a real result (a loss),
+    # not bad input. Only the inputs are validated, not the amount.
+    # Hand calculation, net -1,000, 10 maund of 40 kg, 30 days at 2% per month:
+    #   PV        = -1,000 / 1.02 = -980.39
+    #   per kg    = -1,000 / 400  = -2.5
+    #   per maund = -1,000 / 10   = -100
+    kwargs = dict(quantity=10, quantity_unit="maund", maund_kg=MAUND_KG)
+    pv = present_value(-1_000, delay_days=30, waiting_cost_pct_per_month=2)
+    assert pv == pytest.approx(-980.39, abs=0.005)
+    assert per_kg(-1_000, **kwargs) == pytest.approx(-2.5)
+    assert per_maund(-1_000, **kwargs) == pytest.approx(-100)
