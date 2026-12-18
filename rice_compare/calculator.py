@@ -42,3 +42,19 @@ def net_amount(
     gross = quantity_kg * price_per_kg
     after_deduction = gross * (1 - deduction_pct / 100)
     return after_deduction - transport - fees
+
+
+def present_value(net, *, delay_days, waiting_cost_pct_per_month):
+    """What a payment received `delay_days` from now is worth today.
+
+    PV = net / (1 + r * t / 30)
+
+    Assumptions (also shown in the app):
+    - The waiting cost is simple, not compounding: it grows in a straight line
+      with the delay.
+    - A month is 30 days.
+    - The caller passes a percentage (2 means 2% per month); the conversion to
+      a fraction happens here, so no caller can forget it.
+    """
+    r = waiting_cost_pct_per_month / 100  # percent per month -> fraction per month
+    return net / (1 + r * delay_days / 30)
