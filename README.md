@@ -15,7 +15,7 @@ mind. It has not yet been tested with farmers.
 A maund is a traditional unit of weight. The app uses 40 kg by default, and you can
 change it.
 
-> **Status:** project setup. No calculator or app code yet.
+> **Status:** the calculator functions are done and tested, but there is no app yet.
 
 Built by Anoushey Gajial with Claude Code; see [docs/ai-log.md](docs/ai-log.md) for how AI
 was used and what was checked by hand.
@@ -27,6 +27,10 @@ was used and what was checked by hand.
   unreliable buyer may be worse in practice.
 - **The waiting cost is a user estimate** (percent per month). Results depend on it, which
   is why the app also shows the break-even values.
+- **Break-even values are not calculated when an offer's net is zero or negative.** A
+  loss has no meaningful "worth the same" point, so the break-even delay and waiting cost
+  are reported as not available. They are also not available in other cases where no such
+  value exists, for example when the waiting cost is 0.
 - **Explorer prices are retail city prices, not farm-gate prices, and they are for milled
   rice, not paddy.** Never compare an offer directly with them.
 - **Explorer prices are nominal** (not adjusted for inflation).
