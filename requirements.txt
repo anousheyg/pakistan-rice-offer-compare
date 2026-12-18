@@ -1,0 +1,5 @@
+# Minimum versions are the ones this project was developed and tested against.
+# Python 3.11+ is required.
+pandas>=3.0.3
+streamlit>=1.58.0
+pytest>=9.0.3
