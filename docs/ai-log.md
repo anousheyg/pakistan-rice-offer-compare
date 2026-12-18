@@ -24,3 +24,27 @@ Add an entry for each working session.
 - **Decisions I made:** waiting cost as % per month; per-offer price unit; transport and
   fees as lot totals; maund default 40 kg; local-only data; calculator is crop-neutral;
   drop FAO from README; Python 3.11+; "best offer" ignores non-payment risk.
+
+### 2026-12-17 · `feature/calculator-core`
+
+- **What the AI did:** wrote tests first and then implemented net_amount, present_value,
+  per_kg, per_maund, input validation, and the two break-even functions, in five
+  reviewed steps.
+- **What I reviewed or verified myself:**
+  - Worked Test 1 by hand on paper before any code existed; the code's numbers match
+    (net 38,000 and 38,270, PV 37,519.61, break-even about 10.66 days and 0.7105%).
+  - Claude Code declined to write Test 1 without its inputs because back-solving them
+    would have made the test circular. I shared them from my own calculation.
+  - Asked for pytest.approx and keyword-only arguments. The positional-arguments test
+    had never been seen failing, so I removed the `*` myself, confirmed it failed, and
+    restored it.
+  - Noticed auto mode was on and turned it off. Caught a commit command that piped pytest
+    through tail and could hide a failure, and had it run pytest on its own line.
+  - During the refactor a validation line moved; I confirmed with grep and a passing test
+    that the unit check survived.
+  - Asked for NaN to be rejected and for negative net amounts to stay allowed, since fees
+    can exceed gross.
+  - Confirmed the -0.0 test fails when "+ 0.0" is removed.
+- **Decisions I made:** None for "no break-even exists" instead of an error; break-even
+  skipped when a net is zero or negative; maund size is always a parameter; simple
+  (non-compounding) waiting cost.
