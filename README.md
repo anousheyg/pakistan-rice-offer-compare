@@ -22,14 +22,21 @@ was used and what was checked by hand.
 
 ## Run it
 
+Python 3.11 or newer.
+
 ```
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 streamlit run app.py
-pytest
 ```
 
+Run the tests with `pytest`.
+
 ![The top of the app](docs/screenshot-intro.png)
+
 ![The offer inputs](docs/screenshot-inputs.png)
+
 ![The results](docs/screenshot-results.png)
 
 *Screenshots use the built-in example numbers.*
@@ -57,42 +64,26 @@ The app lists these assumptions in its "Assumptions behind these numbers" expand
   loss has no meaningful "worth the same" point, so the break-even delay and waiting cost
   are reported as not available. They are also not available in other cases where no such
   value exists, for example when the waiting cost is 0.
-- **Explorer prices are retail city prices, not farm-gate prices, and they are for milled
+- **Planned explorer: prices will be retail city prices, not farm-gate prices, and they are for milled
   rice, not paddy.** Never compare an offer directly with them.
-- **Explorer prices are nominal** (not adjusted for inflation).
+- **Planned explorer: prices are nominal** (not adjusted for inflation).
 - **The deduction types and the way the waiting cost is framed are assumptions.**
-
-## Requirements
-
-Python 3.11 or newer.
-
-```
-python -m venv .venv
-source .venv/bin/activate
-```
 
 ## Getting the data (explorer only)
 
-The app doesn't use this data yet, and the download is only for the planned explorer.
-
-The calculator needs no data. The explorer needs the WFP file, which is **not stored in
-this repo** (it is gitignored).
+The app doesn't use this data yet. The download is only for the planned explorer. The
+WFP file is not stored in this repo (it is gitignored).
 
 1. Open <https://data.humdata.org/dataset/wfp-food-prices-for-pakistan>.
 2. Download the Pakistan food prices CSV.
 3. Save it as `data/raw/wfp_food_prices_pak.csv`.
 
-The file has an HXL tag row directly under the header, which the code skips. See
+The file has an HXL tag row directly under the header, which must be skipped when loading (`skiprows=[1]`). See
 [DATA.md](DATA.md) for the source, units and known data issues.
 
 Price data: WFP, via the Humanitarian Data Exchange, from the Pakistan Bureau of Statistics
 (FPMA) via FAO GIEWS. Licensed CC BY-IGO. This project is not endorsed by WFP, FAO or HDX.
 
-## Tests
-
-```
-pytest
-```
 
 ## Project layout
 
