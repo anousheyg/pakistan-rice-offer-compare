@@ -3,22 +3,48 @@
 A prototype for comparing buyer offers, designed with smallholder farmers in Pakistan in
 mind. It has not yet been tested with farmers.
 
-1. **Offer-comparison calculator (core).** Enter your quantity, 2–3 buyer offers (price,
+1. **Offer-comparison calculator (core).** Enter your quantity, two buyer offers (price,
    transport, percentage deductions, flat fees, payment delay), and what it costs you to
    wait for payment. The app shows what you would take home from each offer (total, per
    kg and per maund), what each offer is worth in today's money given the wait, which
    offer is better, and what change would flip the result. All offer details come from
    you. It works for any crop.
-2. **Price-context explorer (secondary).** Charts of retail rice prices in five Pakistani
-   cities, for background only.
+2. **Price-context explorer (planned, not built yet).** Charts of retail rice prices from
+   public WFP data, for background only.
 
 A maund is a traditional unit of weight. The app uses 40 kg by default, and you can
 change it.
 
-> **Status:** the calculator functions are done and tested, but there is no app yet.
+> **Status:** The offer calculator and its app are built and tested. The price explorer is planned and not built yet.
 
 Built by Anoushey Gajial with Claude Code; see [docs/ai-log.md](docs/ai-log.md) for how AI
 was used and what was checked by hand.
+
+## Run it
+
+```
+pip install -r requirements.txt
+streamlit run app.py
+pytest
+```
+
+![The top of the app](docs/screenshot-intro.png)
+![The offer inputs](docs/screenshot-inputs.png)
+![The results](docs/screenshot-results.png)
+
+*Screenshots use the built-in example numbers.*
+
+## How it works
+
+1. **Net take-home:** quantity × price, minus the percentage deduction (a share of the
+   gross amount), minus transport and fees (totals for the whole lot).
+2. **Discounting for the wait:** present value = net ÷ (1 + waiting cost × days ÷ 30),
+   with a simple (not compounding) waiting cost and a 30-day month. The offer with the
+   higher present value is "better"; present values within PKR 1 are a tie.
+3. **Break-evens:** the payment delay at which Offer B would be worth the same as Offer A,
+   and the waiting cost at which the two offers are worth the same.
+
+The app lists these assumptions in its "Assumptions behind these numbers" expander.
 
 ## Important limitations
 
@@ -34,6 +60,7 @@ was used and what was checked by hand.
 - **Explorer prices are retail city prices, not farm-gate prices, and they are for milled
   rice, not paddy.** Never compare an offer directly with them.
 - **Explorer prices are nominal** (not adjusted for inflation).
+- **The deduction types and the way the waiting cost is framed are assumptions.**
 
 ## Requirements
 
@@ -42,10 +69,11 @@ Python 3.11 or newer.
 ```
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
 ```
 
 ## Getting the data (explorer only)
+
+The app doesn't use this data yet, and the download is only for the planned explorer.
 
 The calculator needs no data. The explorer needs the WFP file, which is **not stored in
 this repo** (it is gitignored).
@@ -65,6 +93,20 @@ Price data: WFP, via the Humanitarian Data Exchange, from the Pakistan Bureau of
 ```
 pytest
 ```
+
+## Project layout
+
+- `rice_compare/calculator.py`: the formulas
+- `rice_compare/compare.py`: compares two offers
+- `rice_compare/explain.py`: builds the sentences
+- `app.py`: display only
+- `tests/`: tests for the above
+
+## What's next
+
+- The price explorer
+- An Urdu interface
+- Testing with farmers
 
 ## Project docs
 
