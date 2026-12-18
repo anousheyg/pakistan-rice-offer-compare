@@ -1,0 +1,44 @@
+"""Offer-comparison calculations. Crop-neutral: all inputs come from the user.
+
+Assumptions (also shown in the app):
+- Percentage deductions (e.g. moisture) are a share of the gross amount.
+- Transport and flat fees are lot totals, subtracted after the percentage deduction.
+- The maund size is always passed in; it is never hard-coded here.
+"""
+
+UNITS = ("kg", "maund")
+
+
+def _check_unit(unit):
+    # Fail loudly: a typo like "maunds" would otherwise be silently treated as kg.
+    if unit not in UNITS:
+        raise ValueError(f"unit must be one of {UNITS}, got {unit!r}")
+
+
+def net_amount(
+    quantity,
+    *,
+    quantity_unit,
+    price,
+    price_unit,
+    deduction_pct,
+    transport,
+    fees,
+    maund_kg,
+):
+    """Money the farmer takes home from one offer, before any waiting cost.
+
+    Keyword-only after `quantity`, so a call can't silently swap price and fees.
+    The quantity unit and the price unit are separate: an offer can quote the
+    price per maund while the quantity is entered in kg, or the other way round.
+    """
+    _check_unit(quantity_unit)
+    _check_unit(price_unit)
+
+    # Work in kg and price per kg so the unit mix cannot matter below.
+    quantity_kg = quantity * maund_kg if quantity_unit == "maund" else quantity
+    price_per_kg = price / maund_kg if price_unit == "maund" else price
+
+    gross = quantity_kg * price_per_kg
+    after_deduction = gross * (1 - deduction_pct / 100)
+    return after_deduction - transport - fees
