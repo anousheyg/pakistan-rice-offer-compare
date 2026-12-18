@@ -66,7 +66,7 @@ The app lists these assumptions in its "Assumptions behind these numbers" expand
   value exists, for example when the waiting cost is 0.
 - **Planned explorer: prices will be retail city prices, not farm-gate prices, and they are for milled
   rice, not paddy.** Never compare an offer directly with them.
-- **Planned explorer: prices are nominal** (not adjusted for inflation).
+- **Planned explorer: prices will be nominal** (not adjusted for inflation).
 - **The deduction types and the way the waiting cost is framed are assumptions.**
 
 ## Getting the data (explorer only)
