@@ -3,6 +3,8 @@
 A prototype for comparing buyer offers, designed with smallholder farmers in Pakistan in
 mind. It has not yet been tested with farmers.
 
+**Live demo:** https://pakistan-rice-offer-compare.streamlit.app/
+
 1. **Offer-comparison calculator (core).** Enter your quantity, two buyer offers (price,
    transport, percentage deductions, flat fees, payment delay), and what it costs you to
    wait for payment. The app shows what you would take home from each offer (total, per
