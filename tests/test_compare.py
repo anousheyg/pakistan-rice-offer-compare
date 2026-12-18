@@ -167,3 +167,24 @@ def test_delay_on_offer_a():
 def test_offer_is_frozen():
     with pytest.raises(FrozenInstanceError):
         OFFER_A.price = 1
+
+
+# ---------------------------------------------------------------------------
+# pv_difference: the gap between the two present values, in PKR, never negative.
+# Test 1: 38,000 - 37,519.61 = 480.39 (A is ahead).
+# ---------------------------------------------------------------------------
+
+
+def test_pv_difference_test_1():
+    assert run()["pv_difference"] == pytest.approx(480.39, abs=0.005)
+
+
+def test_pv_difference_is_the_same_when_offers_are_swapped():
+    # Absolute value: it says how big the gap is, not who is ahead ("better" does that).
+    assert run(offer_a=OFFER_B, offer_b=OFFER_A)["pv_difference"] == pytest.approx(
+        480.39, abs=0.005
+    )
+
+
+def test_pv_difference_is_zero_for_identical_offers():
+    assert run(offer_a=OFFER_A, offer_b=OFFER_A)["pv_difference"] == 0

@@ -81,6 +81,8 @@ def compare_offers(
     - "a" and "b": net, per_kg, per_maund, present_value, pv_per_kg, pv_per_maund
       (per_kg and per_maund are of the net; pv_per_kg and pv_per_maund of the PV);
     - "better": "A", "B" or "tie" (highest present value, see the module note);
+    - "pv_difference": how far apart the two present values are, in PKR, never
+      negative (it says how big the gap is; "better" says who is ahead);
     - "break_even_delay_days": the delay at which B ties A, or None;
     - "break_even_waiting_cost_pct": the waiting cost at which they tie, or None.
 
@@ -108,6 +110,7 @@ def compare_offers(
         "a": a,
         "b": b,
         "better": better,
+        "pv_difference": abs(difference),
         "break_even_delay_days": break_even_delay_days(
             a["net"],
             b["net"],
